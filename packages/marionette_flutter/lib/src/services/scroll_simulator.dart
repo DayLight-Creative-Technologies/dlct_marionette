@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:marionette_flutter/src/binding/marionette_configuration.dart';
 import 'package:marionette_flutter/src/services/gesture_dispatcher.dart';
@@ -50,11 +53,21 @@ class ScrollSimulator {
   /// When the scope never resolved during the call, the
   /// [ScopeNotFoundException] naming the missing key is thrown instead of any
   /// of those: it is the more precise reason.
+  ///
+  /// With a [timeout], no drag starts once it has passed: the list is put
+  /// back and a [TimeoutException] is thrown. The attempt caps bound how many
+  /// drags are made, not how long they take, and on a screen with slow frames
+  /// one drag can take many seconds (#1904), so a caller that gave up must
+  /// not leave the app dragging behind it.
   Future<void> scrollUntilVisible(
     WidgetMatcher matcher,
     MarionetteConfiguration configuration, {
     List<KeyMatcher> ancestors = const [],
+    Duration? timeout,
   }) async {
+    final elapsed = clock.stopwatch()..start();
+    bool outOfTime() => timeout != null && elapsed.elapsed >= timeout;
+
     // Whether the scope resolved at any point, not whether it does at the end:
     // after a miss the scroll position is restored, which can unbuild a scope
     // that was found, and a missing target must not read as a missing scope.
@@ -130,6 +143,7 @@ class ScrollSimulator {
         position,
         initialMoveStep,
         budget,
+        outOfTime,
       );
       attemptsLeft -= outcome.attempts;
       draggedSomething |= outcome.attempts > 0;
@@ -141,6 +155,14 @@ class ScrollSimulator {
       // Wrong guess. Put it back, so the only lasting effect of a scroll_to is
       // the scrolling that actually found the target.
       _restoreScrollPosition(candidate, startedAt);
+
+      if (outcome.timedOut) {
+        throw TimeoutException(
+          'Gave up scrolling to the element matching ${matcher.toJson()} '
+          'after ${timeout!.inSeconds}s',
+          timeout,
+        );
+      }
     }
 
     if (!draggedSomething) {
@@ -409,6 +431,7 @@ class ScrollSimulator {
     ScrollPosition position,
     Offset initialMoveStep,
     int maxScrollAttempts,
+    bool Function() outOfTime,
   ) async {
     var moveStep = initialMoveStep;
     var searchingTowardEnd = true;
@@ -423,6 +446,9 @@ class ScrollSimulator {
       final target = findTarget();
       if (target != null) {
         return _DragOutcome(found: true, attempts: drags);
+      }
+      if (outOfTime()) {
+        return _DragOutcome(found: false, attempts: drags, timedOut: true);
       }
 
       final atCurrentEdgeBeforeDrag = searchingTowardEnd
@@ -615,8 +641,15 @@ class ScrollSimulator {
 
 /// What one pass over a single [Scrollable] achieved.
 class _DragOutcome {
-  const _DragOutcome({required this.found, required this.attempts});
+  const _DragOutcome({
+    required this.found,
+    required this.attempts,
+    this.timedOut = false,
+  });
 
   final bool found;
   final int attempts;
+
+  /// The caller's timeout ran out before the target turned up.
+  final bool timedOut;
 }

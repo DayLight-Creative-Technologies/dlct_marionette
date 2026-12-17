@@ -77,6 +77,14 @@ Marionette configuration.
                            ws://…/ws form — bypasses registry, mutually
                            exclusive with --instance
       --timeout <seconds>  Connection timeout (default: 5)
+      --deadline <seconds> Most a command may take, connecting included
+                           (default: 60). Past it the command prints
+                           "timed out: <command> <criteria> after Ns" and
+                           exits 124; scroll-to also stops the app's
+                           scrolling then. long-press, swipe --hold-duration,
+                           native-wait-for and record-video --duration get
+                           their own wait on top; mcp and record-video
+                           without --duration run until stopped.
       --native-device <name>
                            Device connection (from native-connect) for
                            native-* commands (default: "$defaultNativeSession")

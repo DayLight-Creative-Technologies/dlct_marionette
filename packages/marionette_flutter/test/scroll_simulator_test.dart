@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:marionette_flutter/marionette_flutter.dart';
@@ -218,6 +220,78 @@ void main() {
 
         expect(find.byKey(const ValueKey('item_40')), findsOneWidget);
         expect(listController.offset, greaterThan(0));
+      },
+    );
+  });
+
+  group('ScrollSimulator.scrollUntilVisible with a timeout', () {
+    testWidgets(
+      'gives up at its timeout when every drag is slow, and puts the list back',
+      timeout: _timeout,
+      (WidgetTester tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _buildItemsApp(
+              controller: controller, itemCount: 200, itemExtent: 80),
+        );
+        // One second per drag, the way a screen with slow frames behaves
+        // (#1904: about 27 s per drag), so the 400-drag budget alone would
+        // run for minutes.
+        final dispatcher = _SlowGestureDispatcher(
+          tester,
+          find.byType(Scrollable).first,
+          perDrag: const Duration(seconds: 1),
+        );
+        final simulator = ScrollSimulator(dispatcher, WidgetFinder());
+
+        await expectLater(
+          () => simulator.scrollUntilVisible(
+            const TextMatcher('Not on this screen'),
+            _configuration,
+            timeout: const Duration(seconds: 5),
+          ),
+          throwsA(
+            isA<TimeoutException>().having(
+              (e) => e.message,
+              'message',
+              'Gave up scrolling to the element matching '
+                  '{text: Not on this screen} after 5s',
+            ),
+          ),
+        );
+        // Drags start at 0 s to 4 s; at 5 s the budget is spent.
+        expect(dispatcher.dragCount, 5);
+        await tester.pump();
+        expect(controller.offset, 0);
+      },
+    );
+
+    testWidgets(
+      'still finds a target that is reached within the timeout',
+      timeout: _timeout,
+      (WidgetTester tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _buildItemsApp(
+              controller: controller, itemCount: 200, itemExtent: 80),
+        );
+        final dispatcher = _SlowGestureDispatcher(
+          tester,
+          find.byType(Scrollable).first,
+          perDrag: const Duration(seconds: 1),
+        );
+        final simulator = ScrollSimulator(dispatcher, WidgetFinder());
+
+        await simulator.scrollUntilVisible(
+          const KeyMatcher('item_20'),
+          _configuration,
+          timeout: const Duration(seconds: 60),
+        );
+        await tester.pump();
+
+        expect(find.byKey(const ValueKey('item_20')), findsOneWidget);
       },
     );
   });
@@ -1423,6 +1497,30 @@ Widget _buildItemsApp({
       ),
     ),
   );
+}
+
+/// Drags like [_WidgetTesterGestureDispatcher], then lets [perDrag] of
+/// (fake) time pass, as a screen with slow frames does.
+class _SlowGestureDispatcher extends GestureDispatcher {
+  _SlowGestureDispatcher(this._tester, this._scrollableFinder,
+      {required this.perDrag});
+
+  final WidgetTester _tester;
+  final Finder _scrollableFinder;
+  final Duration perDrag;
+  int dragCount = 0;
+
+  @override
+  Future<void> drag(
+    Offset from,
+    Offset to, {
+    int? viewId,
+    Duration holdDuration = Duration.zero,
+  }) async {
+    dragCount++;
+    await _tester.drag(_scrollableFinder, to - from);
+    await _tester.pump(perDrag);
+  }
 }
 
 class _WidgetTesterGestureDispatcher extends GestureDispatcher {

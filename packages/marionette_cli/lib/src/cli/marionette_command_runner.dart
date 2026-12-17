@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
+import 'package:marionette_cli/src/cli/command_deadline.dart';
+import 'package:marionette_mcp/src/session/step_logger.dart';
+import 'package:marionette_cli/src/cli/instance_command.dart';
 import 'package:marionette_cli/src/cli/commands/doctor_command.dart';
 import 'package:marionette_cli/src/cli/commands/double_tap_command.dart';
 import 'package:marionette_cli/src/cli/commands/enter_text_command.dart';
@@ -61,6 +64,13 @@ class MarionetteCommandRunner extends CommandRunner<int> {
         help: 'VM service URI as flutter run prints it '
             '(e.g., http://127.0.0.1:8181/AbC=/), or its ws://…/ws form. '
             'Bypasses the instance registry. Mutually exclusive with --instance.',
+      )
+      ..addOption(
+        'deadline',
+        help: 'Seconds a command may take, connecting included, before it '
+            'gives up, prints "timed out: <command> <criteria> after Ns" and '
+            'exits 124. Applies to every command that talks to an app.',
+        defaultsTo: '60',
       )
       ..addOption(
         'timeout',
@@ -159,6 +169,26 @@ class MarionetteCommandRunner extends CommandRunner<int> {
       stderr.writeln('The native lane supports macOS and Linux hosts.');
       return 1;
     }
-    return super.runCommand(topLevelResults);
+
+    // The one place every command is held to a deadline (#1904): an app
+    // that answers slowly or not at all must not hold the caller forever.
+    final command = commands[commandName]!;
+    final commandArgs = topLevelResults.command!;
+    final requested = requestedDeadline(topLevelResults, usage);
+    final deadline = command is LongRunningCommand
+        ? (command as LongRunningCommand).deadlineFor(commandArgs, requested)
+        : requested;
+    final running = super.runCommand(topLevelResults);
+    if (deadline == null) return running;
+    return running.timeout(deadline, onTimeout: () {
+      final message = timedOutMessage(
+        commandName,
+        describeStepSelector(commandName, passedOptions(commandArgs)),
+        deadline,
+      );
+      stderr.writeln(message);
+      if (command is InstanceCommand) command.recordTimeout(message);
+      return deadlineExitCode;
+    });
   }
 }

@@ -1,3 +1,11 @@
+# 1.0.0+dlct.1
+
+DayLight Creative Technologies fork of upstream 1.0.0 (tag `v1.0.0`, 1f33af6). Retire when upstream bounds every command by time: delete the git pins and take the pub.dev release.
+
+- Add a deadline to every CLI command (`--deadline <seconds>`, default 60). A command that has not finished by then prints `timed out: <command> <criteria> after Ns` and exits 124, the code GNU `timeout` uses. `MarionetteCommandRunner.runCommand` enforces it for every command. Commands that wait on purpose add their own wait on top (`long-press --duration`, `swipe --hold-duration`, `native-wait-for --timeout-ms`, `record-video --duration`). `mcp`, and `record-video` without `--duration`, run until whoever started them stops them. Before this, a command whose app answered slowly or never held its caller indefinitely: a `scroll-to` on absent text waited 44 min on a screen where one drag took ~27 s (SocialScoreKeeper #1904)
+- `scroll_to` takes an optional `timeoutMs` (`VmServiceConnector.scrollToElement(timeout:)`), and the CLI passes its deadline. The app starts no drag after it, restores the list and fails the call with `TimeoutException`. The attempt caps bound how many drags are made, not how long they take, so before this the app kept dragging for the rest of its budget after the caller gave up
+- A command that times out still writes its steps.md line when session reports are on, and never writes two
+
 # 1.0.0
 
 - **Breaking:** Remove the `MarionetteConfiguration` API deprecated in 0.7.0. Replace `isInteractiveWidget` with `isInteractiveElement`, `shouldStopTraversal` with `shouldStopTraversalAtElement`, `isInteractiveWidgetType` with `isElementInteractive` and `shouldStopAtType` with `shouldStopAtElement`. The `Element` callbacks match generic widgets and subclasses, which a `Type` compared with `==` misses

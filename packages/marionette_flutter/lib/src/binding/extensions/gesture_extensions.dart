@@ -249,10 +249,20 @@ void registerGestureExtensions({
     name: 'marionette.scrollTo',
     callback: (params) async {
       final matcher = WidgetMatcher.fromJson(params);
+      // Optional: the CLI sends its own deadline so the app stops dragging
+      // when the caller stops waiting (#1904).
+      final rawTimeout = params['timeoutMs'];
+      final timeoutMs = rawTimeout == null ? null : int.tryParse(rawTimeout);
+      if (rawTimeout != null && (timeoutMs == null || timeoutMs <= 0)) {
+        return MarionetteExtensionResult.invalidParams(
+          'timeoutMs must be a positive whole number of milliseconds',
+        );
+      }
       await scrollSimulator.scrollUntilVisible(
         matcher,
         configuration,
         ancestors: WidgetMatcher.ancestorsFromJson(params),
+        timeout: timeoutMs == null ? null : Duration(milliseconds: timeoutMs),
       );
       return MarionetteExtensionResult.success({
         'message': 'Scrolled to element matching: ${matcher.toJson()}',

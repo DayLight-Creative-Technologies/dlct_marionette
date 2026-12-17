@@ -5,8 +5,15 @@ import 'package:marionette_cli/src/cli/instance_command.dart';
 import 'package:marionette_cli/src/cli/matcher_builder.dart';
 import 'package:marionette_cli/src/instance_registry.dart';
 import 'package:marionette_mcp/src/vm_service/vm_service_connector.dart';
+import 'package:marionette_cli/src/cli/command_deadline.dart';
+import 'package:args/args.dart';
 
-class LongPressCommand extends InstanceCommand {
+class LongPressCommand extends InstanceCommand implements LongRunningCommand {
+  /// Holding is the command's job: its `--duration` is added on top.
+  @override
+  Duration? deadlineFor(ArgResults args, Duration requested) =>
+      plusMilliseconds(args, 'duration', requested);
+
   LongPressCommand(this._registry) {
     argParser
       ..addOption('key', help: 'Element key (ValueKey<String>).')

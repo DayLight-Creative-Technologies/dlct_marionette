@@ -705,8 +705,17 @@ class VmServiceConnector {
   ///
   /// [matcher] should contain either 'key' or 'text' field.
   /// Throws [NotConnectedException] if not connected.
-  Future<Map<String, dynamic>> scrollToElement(Map<String, dynamic> matcher) {
-    return _callExtension('marionette.scrollTo', matcher);
+  ///
+  /// With a [timeout], the app stops scrolling once it has passed and fails
+  /// the call, instead of making every drag its attempt caps allow (#1904).
+  Future<Map<String, dynamic>> scrollToElement(
+    Map<String, dynamic> matcher, {
+    Duration? timeout,
+  }) {
+    return _callExtension('marionette.scrollTo', {
+      ...matcher,
+      if (timeout != null) 'timeoutMs': '${timeout.inMilliseconds}',
+    });
   }
 
   /// Overrides the device configuration the app sees through `MediaQuery`.

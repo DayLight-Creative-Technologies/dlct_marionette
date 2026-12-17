@@ -11,6 +11,8 @@ import 'package:marionette_mcp/src/video/video_options.dart';
 import 'package:marionette_mcp/src/video/video_recorder.dart';
 import 'package:marionette_mcp/src/video/ws_frame_server.dart';
 import 'package:marionette_mcp/src/vm_service/vm_service_connector.dart';
+import 'package:marionette_cli/src/cli/command_deadline.dart';
+import 'package:args/args.dart';
 
 /// Signature for checking whether ffmpeg is available.
 typedef FfmpegAvailabilityChecker = Future<bool> Function({String ffmpegPath});
@@ -46,7 +48,19 @@ typedef OpenCommandResolver = OpenCommand? Function();
 typedef AdbHelperFactory = AdbHelper Function();
 
 /// Records a video of a running Flutter app via the screencast pipeline.
-class RecordVideoCommand extends InstanceCommand {
+class RecordVideoCommand extends InstanceCommand implements LongRunningCommand {
+  /// A recording of a set length gets that length on top of the deadline;
+  /// one with no `--duration` records until Ctrl+C, so whoever started it
+  /// ends it.
+  @override
+  Duration? deadlineFor(ArgResults args, Duration requested) {
+    final raw = args['duration'] as String?;
+    if (raw == null) return null;
+    final seconds = int.tryParse(raw);
+    if (seconds == null || seconds <= 0) return requested;
+    return requested + Duration(seconds: seconds);
+  }
+
   RecordVideoCommand(
     this._registry, {
     FfmpegAvailabilityChecker? ffmpegChecker,

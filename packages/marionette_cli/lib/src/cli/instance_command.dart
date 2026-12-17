@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:marionette_cli/src/cli/command_deadline.dart';
 import 'package:marionette_cli/src/cli/step_session.dart';
 import 'package:marionette_cli/src/instance_registry.dart';
 import 'package:marionette_mcp/src/session/session.dart';
@@ -18,6 +19,18 @@ import 'package:marionette_mcp/src/vm_service/vm_service_connector.dart';
 /// per-tool-call logging, since one CLI invocation runs exactly one command.
 abstract class InstanceCommand extends Command<int> {
   InstanceRegistry get registry;
+
+  /// This invocation's session directory, once the app said it wants one.
+  Session? _session;
+
+  /// Whether this invocation's steps.md line is written.
+  bool _logged = false;
+
+  /// Logs this invocation's steps.md line for a command the runner gave up
+  /// on at its deadline: [run] never reaches its own log call then.
+  void recordTimeout(String message) {
+    _logStep(_session, outcome: describeStepError(message));
+  }
 
   /// Subclasses implement this to perform their operation on a connected
   /// [connector].
@@ -69,7 +82,6 @@ abstract class InstanceCommand extends Command<int> {
     }
     final connector = VmServiceConnector();
 
-    Session? session;
     try {
       await connector
           .connect(uri, timeout: Duration(seconds: timeoutSeconds))
@@ -81,14 +93,14 @@ abstract class InstanceCommand extends Command<int> {
           );
 
       if (await _sessionReportsEnabled(connector)) {
-        session = createCliStepSession(
+        _session = createCliStepSession(
           title: globalResults?['session'] as String?,
           baseDirOverride: globalResults?['session-dir'] as String?,
         );
       }
 
       final exitCode = await execute(connector);
-      _logStep(session,
+      _logStep(_session,
           outcome: exitCode == 0 ? 'ok' : 'error: exit $exitCode');
       return exitCode;
     } on SocketException catch (e) {
@@ -97,18 +109,18 @@ abstract class InstanceCommand extends Command<int> {
           : 'The app may have stopped. '
               'Try "marionette doctor" or "marionette unregister $displayName".';
       stderr.writeln('Could not connect to "$displayName" at $uri: $e\n$hint');
-      _logStep(session, outcome: describeStepError(e.toString()));
+      _logStep(_session, outcome: describeStepError(e.toString()));
       return 1;
     } on TimeoutException catch (e) {
       stderr.writeln(e.message);
-      _logStep(session, outcome: describeStepError(e.message ?? 'timed out'));
+      _logStep(_session, outcome: describeStepError(e.message ?? 'timed out'));
       return 1;
     } on UsageException catch (e) {
-      _logStep(session, outcome: describeStepError(e.toString()));
+      _logStep(_session, outcome: describeStepError(e.toString()));
       rethrow;
     } catch (e) {
       stderr.writeln('Error: $e');
-      _logStep(session, outcome: describeStepError(e.toString()));
+      _logStep(_session, outcome: describeStepError(e.toString()));
       return 1;
     } finally {
       await connector.disconnect();
@@ -134,11 +146,11 @@ abstract class InstanceCommand extends Command<int> {
   /// No-op when [session] is null, i.e. session reports are disabled or the
   /// connection failed before the app's configuration could be read.
   void _logStep(Session? session, {required String outcome}) {
-    if (session == null) return;
-    final args = <String, dynamic>{
-      for (final option in argResults?.options ?? const <String>[])
-        if (argResults!.wasParsed(option)) option: argResults![option],
-    };
+    // One line per invocation: a command the runner already logged as timed
+    // out must not add a second line if its answer turns up later.
+    if (session == null || _logged) return;
+    _logged = true;
+    final args = passedOptions(argResults);
     final selector = describeStepSelector(name, args);
     appendStepLine(session, formatStepLine(name, selector, outcome));
   }

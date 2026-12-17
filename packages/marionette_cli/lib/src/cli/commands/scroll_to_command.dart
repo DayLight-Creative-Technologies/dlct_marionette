@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:marionette_cli/src/cli/ancestor_keys_option.dart';
+import 'package:marionette_cli/src/cli/command_deadline.dart';
 import 'package:marionette_cli/src/cli/instance_command.dart';
 import 'package:marionette_cli/src/cli/matcher_builder.dart';
 import 'package:marionette_cli/src/instance_registry.dart';
@@ -42,7 +43,12 @@ class ScrollToCommand extends InstanceCommand {
       );
     }
 
-    final response = await connector.scrollToElement(matcher);
+    // The app stops dragging at the same deadline the runner holds this
+    // command to, so nothing keeps scrolling once the caller has given up.
+    final response = await connector.scrollToElement(
+      matcher,
+      timeout: requestedDeadline(globalResults!, usage),
+    );
     final message =
         response['message'] as String? ?? 'Successfully scrolled to element';
     stdout.writeln(message);

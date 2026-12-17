@@ -8,6 +8,7 @@ import 'package:marionette_mcp/src/native_service/tools/inspection_tools.dart';
 import 'package:marionette_mcp/src/native_service/tools/screenshot_tools.dart';
 import 'package:marionette_mcp/src/session/session.dart';
 import 'package:mcp_dart/mcp_dart.dart';
+import 'package:marionette_cli/src/cli/command_deadline.dart';
 
 class NativeGetElementsCommand extends NativeCommand {
   NativeGetElementsCommand(super.nativeRegistry, super.environment) {
@@ -49,7 +50,12 @@ class NativeGetElementsCommand extends NativeCommand {
       handleNativeGetElements(context, args);
 }
 
-class NativeWaitForCommand extends NativeCommand {
+class NativeWaitForCommand extends NativeCommand implements LongRunningCommand {
+  /// Waiting is the command's job: its `--timeout-ms` is added on top.
+  @override
+  Duration? deadlineFor(ArgResults args, Duration requested) =>
+      plusMilliseconds(args, 'timeout-ms', requested);
+
   NativeWaitForCommand(super.nativeRegistry, super.environment) {
     addSelectorOptions(withIndex: false);
     argParser

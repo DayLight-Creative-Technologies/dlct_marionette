@@ -1,5 +1,7 @@
 import 'package:args/command_runner.dart';
 import 'package:marionette_mcp/src/mcp_server_runner.dart';
+import 'package:marionette_cli/src/cli/command_deadline.dart';
+import 'package:args/args.dart';
 
 /// Starts the MCP server; [runMcpServer] outside tests.
 typedef McpServerRunner = Future<int> Function({
@@ -9,7 +11,11 @@ typedef McpServerRunner = Future<int> Function({
   int? ssePort,
 });
 
-class McpCommand extends Command<int> {
+class McpCommand extends Command<int> implements LongRunningCommand {
+  /// The server runs until its client closes stdin, so its client ends it.
+  @override
+  Duration? deadlineFor(ArgResults args, Duration requested) => null;
+
   McpCommand({McpServerRunner runServer = runMcpServer})
       : _runServer = runServer {
     argParser

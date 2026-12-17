@@ -5,8 +5,15 @@ import 'package:marionette_cli/src/cli/instance_command.dart';
 import 'package:marionette_cli/src/cli/matcher_builder.dart';
 import 'package:marionette_cli/src/instance_registry.dart';
 import 'package:marionette_mcp/src/vm_service/vm_service_connector.dart';
+import 'package:marionette_cli/src/cli/command_deadline.dart';
+import 'package:args/args.dart';
 
-class SwipeCommand extends InstanceCommand {
+class SwipeCommand extends InstanceCommand implements LongRunningCommand {
+  /// A held swipe waits its `--hold-duration` before it moves: added on top.
+  @override
+  Duration? deadlineFor(ArgResults args, Duration requested) =>
+      plusMilliseconds(args, 'hold-duration', requested);
+
   SwipeCommand(this._registry) {
     argParser
       ..addOption('key', help: 'Element key (ValueKey<String>).')
