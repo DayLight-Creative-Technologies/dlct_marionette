@@ -6,6 +6,9 @@ on:
     tags: ['v*']
   pull_request:
     branches: ['**']
+  # DLCT fork: GitHub runs no push workflows on a fork until enabled by hand,
+  # so CI is dispatched (gh workflow run ci.yaml --ref dlct).
+  workflow_dispatch:
 
 jobs:
   analyze:
